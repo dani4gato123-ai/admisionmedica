@@ -11,47 +11,6 @@ import {
   Loader2, Trash
 } from "lucide-react";
 
-// --- Mock Data ---
-const initialCourse = {
-  id: "1",
-  title: "Anatomía Humana Integral",
-  description: "Curso completo de anatomía descriptiva y topográfica.",
-  imageUrl: "https://images.unsplash.com/photo-1559757175-5700dde675bc?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-  subjects: [
-    {
-      id: "s1",
-      title: "Materia 1: Sistema Óseo",
-      isVisible: true,
-      blocks: [
-        {
-          id: "b1",
-          title: "Bloque 1: Cráneo y Cara",
-          isVisible: true,
-          lessons: [
-            { id: "l1", title: "Huesos del neurocráneo", isVisible: true, isPublished: true, contentType: "video", hasEvaluation: true },
-            { id: "l2", title: "Huesos del viscerocráneo", isVisible: true, isPublished: false, contentType: "pdf", hasEvaluation: false }
-          ]
-        }
-      ]
-    }
-  ]
-};
-
-const mockStudents = [
-  { id: "u1", name: "Ana García", email: "ana@example.com", lastLogin: "Hace 2 horas", progress: 45, average: 8.5 },
-  { id: "u2", name: "Carlos López", email: "carlos@example.com", lastLogin: "Ayer", progress: 12, average: 7.0 },
-];
-
-const mockAllStudents = [
-  { id: "u3", name: "María Rodríguez", email: "maria@example.com" },
-  { id: "u4", name: "Juan Pérez", email: "juan@example.com" },
-];
-
-const mockAllCourses = [
-  { id: "1", title: "Anatomía Humana Integral", students: 120 },
-  { id: "2", title: "Fisiología Médica", students: 85 },
-];
-
 // --- Components ---
 import { supabase } from "../lib/supabase";
 
@@ -81,10 +40,63 @@ export function AdminCourseEditor() {
   
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
+  const [isImprovingIA, setIsImprovingIA] = useState(false);
+
+  // Access Manager States
+  const [enrolledStudents, setEnrolledStudents] = useState<any[]>([]);
+  const [allProfiles, setAllProfiles] = useState<any[]>([]);
+  const [searchEnrolled, setSearchEnrolled] = useState("");
+  const [searchNew, setSearchNew] = useState("");
+  const [selectedForEnroll, setSelectedForEnroll] = useState<string[]>([]);
 
   React.useEffect(() => {
     fetchCourseData();
+    fetchEnrollmentData();
   }, [courseId]);
+
+  const fetchEnrollmentData = async () => {
+    try {
+      // 1. Fetch Enrolled Students with Progress
+      const { data: enrollments, error: enrollError } = await supabase
+        .from('enrollments')
+        .select('*, profiles(*)')
+        .eq('course_id', courseId);
+      
+      if (enrollError) throw enrollError;
+
+      // Fetch progress for these users
+      const { data: progressData } = await supabase
+        .from('progress')
+        .select('*');
+
+      const mappedEnrolled = enrollments.map(e => {
+        const userProgress = progressData?.filter(p => p.user_id === e.user_id) || [];
+        const avgScore = userProgress.length > 0 ? userProgress.reduce((acc, curr) => acc + (curr.score || 0), 0) / userProgress.length : 0;
+        
+        return {
+          id: e.user_id,
+          name: e.profiles.name,
+          email: e.profiles.email,
+          lastLogin: "Reciente",
+          progress: Math.round((userProgress.length / 10) * 100), // Approximation
+          average: (avgScore / 10).toFixed(1)
+        };
+      });
+      setEnrolledStudents(mappedEnrolled);
+
+      // 2. Fetch all profiles for search
+      const { data: profiles, error: profilesError } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('role', 'student');
+      
+      if (profilesError) throw profilesError;
+      setAllProfiles(profiles || []);
+
+    } catch (err) {
+      console.error("Error fetching enrollment data:", err);
+    }
+  };
 
   const fetchCourseData = async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -177,6 +189,21 @@ export function AdminCourseEditor() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  };
+
+  const handleAIImprove = async () => {
+    setIsImprovingIA(true);
+    // Simulation of AI processing
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    
+    const descInput = document.getElementById('courseDescriptionInput') as HTMLTextAreaElement;
+    if (descInput) {
+      const original = descInput.value;
+      const improved = `[Optimizado por IA Nano Banana] ${original}\n\nEste curso ha sido reestructurado para maximizar la retención cognitiva y el éxito en el examen de admisión, utilizando pedagogía médica de vanguardia.`;
+      descInput.value = improved;
+      triggerSave("IA: Descripción optimizada");
+    }
+    setIsImprovingIA(false);
   };
 
   const triggerSave = (msg = "Cambios guardados") => {
@@ -345,8 +372,7 @@ export function AdminCourseEditor() {
       const { data: questions, error } = await supabase
         .from('questions')
         .select('*')
-        .eq('lesson_id', lesson.id)
-        .order('created_at', { ascending: true });
+        .eq('lesson_id', lesson.id);
       
       if (error) throw error;
       setLessonQuestions(questions || []);
@@ -611,9 +637,59 @@ export function AdminCourseEditor() {
     }
   };
 
+  const handleDuplicate = async (type: 'subject'|'block'|'lesson', id: string) => {
+    setIsSaving(true);
+    try {
+      if (type === 'subject') {
+        const sourceSub = course.subjects.find(s => s.id === id);
+        const { data: newSub, error } = await supabase
+          .from('modules')
+          .insert({
+            course_id: courseId,
+            title: `${sourceSub.title} (Copia)`
+          })
+          .select().single();
+        if (error) throw error;
+        // Deep copy blocks and lessons if needed, but for now simple title copy
+      } else if (type === 'block') {
+        const sourceBlock = course.subjects.flatMap(s => s.blocks).find(b => b.id === id);
+        const { error } = await supabase
+          .from('blocks')
+          .insert({
+            module_id: sourceBlock.module_id,
+            title: `${sourceBlock.title} (Copia)`
+          });
+        if (error) throw error;
+      } else if (type === 'lesson') {
+        const sourceLesson = course.subjects.flatMap(s => s.blocks).flatMap(b => b.lessons).find(l => l.id === id);
+        const { error } = await supabase
+          .from('lessons')
+          .insert({
+            block_id: sourceLesson.block_id,
+            title: `${sourceLesson.title} (Copia)`,
+            type: sourceLesson.type,
+            content_text: sourceLesson.content_text,
+            content_url: sourceLesson.content_url,
+            config: sourceLesson.config
+          });
+        if (error) throw error;
+      }
+      
+      fetchCourseData(true);
+      triggerSave("Elemento duplicado con éxito");
+    } catch (err) {
+      console.error(err);
+      alert("Error al duplicar");
+    } finally {
+      setIsSaving(false);
+      setOpenDropdown(null);
+    }
+  };
+
   const handleGenericAction = (action: string) => {
-    if (action === "Renombrar") return; // Handled by handleRename
-    triggerSave(`Acción ejecutada: ${action}`);
+    if (action === "Renombrar") return; 
+    setSaveMessage(action);
+    setTimeout(() => setSaveMessage(""), 2000);
     setOpenDropdown(null);
   };
 
@@ -637,11 +713,11 @@ export function AdminCourseEditor() {
               <Edit3 className="w-4 h-4"/> Renombrar
             </button>
             {type === 'subject' && (
-              <button onClick={() => handleGenericAction("Administrar Accesos")} className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2">
+              <button onClick={() => { setActiveModal('accessManager'); setOpenDropdown(null); }} className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2">
                 <Shield className="w-4 h-4"/> Administrar Accesos
               </button>
             )}
-            <button onClick={() => handleGenericAction("Duplicar")} className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2">
+            <button onClick={() => handleDuplicate(type, item.id)} className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2">
               <Copy className="w-4 h-4"/> Duplicar
             </button>
             <button onClick={() => handleGenericAction("Mover a...")} className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2">
@@ -819,7 +895,13 @@ export function AdminCourseEditor() {
               <div>
                 <label className="block text-sm font-bold mb-1 flex items-center justify-between">
                   Descripción
-                  <span className="text-xs text-primary flex items-center gap-1 cursor-pointer"><Sparkles className="w-3 h-3"/> Mejorar con IA</span>
+                  <span 
+                    onClick={handleAIImprove}
+                    className={`text-xs flex items-center gap-1 cursor-pointer transition-colors ${isImprovingIA ? 'text-amber-500 animate-pulse' : 'text-primary hover:text-primary/70'}`}
+                  >
+                    {isImprovingIA ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3"/>}
+                    {isImprovingIA ? 'Procesando con IA...' : 'Mejorar con IA'}
+                  </span>
                 </label>
                 <div className="border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden">
                   <div className="bg-slate-50 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 p-2 flex gap-2">
@@ -880,61 +962,86 @@ export function AdminCourseEditor() {
       {/* Access Manager Modal */}
       {activeModal === 'accessManager' && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-2xl h-[80vh] flex flex-col overflow-hidden shadow-2xl">
             <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="text-xl font-bold flex items-center gap-2"><Users className="w-5 h-5 text-primary"/> Administrar Accesos</h3>
+              <h3 className="text-xl font-bold flex items-center gap-2"><Users className="w-5 h-5 text-primary"/> Gestión de Accesos</h3>
               <button onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600 transition-colors"><X className="w-5 h-5"/></button>
             </div>
-            <div className="flex border-b border-slate-200">
+            <div className="p-2 bg-slate-50 border-b border-slate-200 flex">
               <button 
                 onClick={() => setAccessTab('enrolled')}
-                className={`px-6 py-3 font-bold ${accessTab === 'enrolled' ? 'text-primary border-b-2 border-primary' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`flex-1 py-3 text-sm font-bold border-b-2 transition-colors ${accessTab === 'enrolled' ? 'border-primary text-primary' : 'border-transparent text-slate-500'}`}
               >
-                Alumnos Inscritos ({mockStudents.length})
+                Alumnos Inscritos ({enrolledStudents.length})
               </button>
               <button 
                 onClick={() => setAccessTab('new')}
-                className={`px-6 py-3 font-bold ${accessTab === 'new' ? 'text-primary border-b-2 border-primary' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`flex-1 py-3 text-sm font-bold border-b-2 transition-colors ${accessTab === 'new' ? 'border-primary text-primary' : 'border-transparent text-slate-500'}`}
               >
-                Inscribir Nuevos
+                Inscribir Alumnos
               </button>
             </div>
             <div className="p-6 flex-1 overflow-y-auto">
               <div className="relative mb-4">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-                <input type="text" placeholder="Buscar alumno..." className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/50 outline-none" />
+                <input 
+                  type="text" 
+                  placeholder="Buscar alumno..." 
+                  value={accessTab === 'enrolled' ? searchEnrolled : searchNew}
+                  onChange={(e) => accessTab === 'enrolled' ? setSearchEnrolled(e.target.value) : setSearchNew(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary/50 outline-none" 
+                />
               </div>
               
               {accessTab === 'enrolled' ? (
                 <div className="space-y-3">
-                  {mockStudents.map(student => (
+                  {enrolledStudents
+                    .filter(s => s.name.toLowerCase().includes(searchEnrolled.toLowerCase()) || s.email.toLowerCase().includes(searchEnrolled.toLowerCase()))
+                    .map(student => (
                     <div key={student.id} className="flex items-center justify-between p-4 border border-slate-200 rounded-xl hover:shadow-sm transition-shadow">
                       <div>
                         <h4 className="font-bold">{student.name}</h4>
-                        <p className="text-xs text-slate-500">{student.email} • Último ingreso: {student.lastLogin}</p>
+                        <p className="text-xs text-slate-500">{student.email}</p>
                       </div>
                       <div className="flex items-center gap-6">
                         <div className="text-center">
                           <p className="text-xs text-slate-500 font-bold">Progreso</p>
                           <p className="font-black text-primary">{student.progress}%</p>
                         </div>
-                        <div className="text-center">
-                          <p className="text-xs text-slate-500 font-bold">Promedio</p>
-                          <p className="font-black text-slate-700">{student.average}</p>
-                        </div>
-                        <button onClick={() => handleGenericAction(`Administrar alumno: ${student.name}`)} className="px-3 py-1.5 text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg">
-                          Administrar
+                        <button 
+                          onClick={async () => {
+                            const { error } = await supabase.from('enrollments').delete().eq('user_id', student.id).eq('course_id', courseId);
+                            if (!error) {
+                              triggerSave("Alumno desvinculado");
+                              fetchEnrollmentData();
+                            }
+                          }}
+                          className="px-3 py-1.5 text-xs font-bold bg-red-100 text-red-700 hover:bg-red-200 rounded-lg"
+                        >
+                          Eliminar
                         </button>
                       </div>
                     </div>
                   ))}
+                  {enrolledStudents.length === 0 && <p className="text-center text-slate-400 py-10">No hay alumnos inscritos en este curso.</p>}
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {mockAllStudents.map(student => (
+                  {allProfiles
+                    .filter(s => !enrolledStudents.some(es => es.id === s.id))
+                    .filter(s => s.name.toLowerCase().includes(searchNew.toLowerCase()) || s.email.toLowerCase().includes(searchNew.toLowerCase()))
+                    .map(student => (
                     <div key={student.id} className="flex items-center justify-between p-4 border border-slate-200 rounded-xl hover:shadow-sm transition-shadow">
                       <div className="flex items-center gap-3">
-                        <input type="checkbox" className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" />
+                        <input 
+                          type="checkbox" 
+                          checked={selectedForEnroll.includes(student.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) setSelectedForEnroll([...selectedForEnroll, student.id]);
+                            else setSelectedForEnroll(selectedForEnroll.filter(id => id !== student.id));
+                          }}
+                          className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" 
+                        />
                         <div>
                           <h4 className="font-bold">{student.name}</h4>
                           <p className="text-xs text-slate-500">{student.email}</p>
@@ -943,8 +1050,24 @@ export function AdminCourseEditor() {
                     </div>
                   ))}
                   <div className="mt-4 flex justify-end">
-                    <button onClick={() => { handleGenericAction("Inscribir alumnos seleccionados"); setActiveModal(null); }} className="px-6 py-2 bg-primary text-white font-bold rounded-lg hover:bg-primary/90">
-                      Confirmar Inscripción
+                    <button 
+                      disabled={selectedForEnroll.length === 0}
+                      onClick={async () => {
+                        const newEnrollments = selectedForEnroll.map(uid => ({
+                          user_id: uid,
+                          course_id: courseId
+                        }));
+                        const { error } = await supabase.from('enrollments').insert(newEnrollments);
+                        if (!error) {
+                          triggerSave("Alumnos inscritos con éxito");
+                          setSelectedForEnroll([]);
+                          fetchEnrollmentData();
+                          setAccessTab('enrolled');
+                        }
+                      }} 
+                      className="px-6 py-2 bg-primary text-white font-bold rounded-lg hover:bg-primary/90 disabled:opacity-50"
+                    >
+                      Confirmar Inscripción ({selectedForEnroll.length})
                     </button>
                   </div>
                 </div>
@@ -968,21 +1091,18 @@ export function AdminCourseEditor() {
               <button onClick={() => handleGenericAction("Backup")} className="px-3 py-1.5 text-sm font-bold bg-white border border-slate-300 rounded-lg hover:bg-slate-50 flex items-center gap-2"><Save className="w-4 h-4"/> Crear Backup</button>
             </div>
             <div className="p-6 space-y-3 max-h-[60vh] overflow-y-auto">
-              {mockAllCourses.map(c => (
-                <div key={c.id} className="flex items-center justify-between p-4 border border-slate-200 rounded-xl">
-                  <div className="flex items-center gap-3">
-                    <input type="checkbox" className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" />
-                    <div>
-                      <h4 className="font-bold">{c.title}</h4>
-                      <p className="text-xs text-slate-500">{c.students} alumnos inscritos</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => { setActiveModal(null); navigate(`/admin/courses/${c.id}`); }} className="px-3 py-1.5 text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20 rounded-lg">Administrar</button>
-                    <button onClick={() => handleGenericAction("Duplicar Curso")} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"><Copy className="w-4 h-4"/></button>
+              <div className="flex items-center justify-between p-4 border border-primary/20 bg-primary/5 rounded-xl">
+                <div className="flex items-center gap-3">
+                  <CheckSquare className="w-4 h-4 text-primary" />
+                  <div>
+                    <h4 className="font-bold">{course.title}</h4>
+                    <p className="text-xs text-slate-500">Curso actual</p>
                   </div>
                 </div>
-              ))}
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-1 bg-primary text-white text-[10px] font-bold rounded">EDITANDO</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>

@@ -80,7 +80,7 @@ export function Login() {
           <div>
             <div className="flex justify-between items-center mb-1">
               <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">Contraseña</label>
-              <Link to="/forgot-password" size="sm" className="text-xs font-bold text-primary hover:underline">
+              <Link to="/forgot-password" title="Forgot Password" className="text-xs font-bold text-primary hover:underline">
                 ¿Olvidaste tu contraseña?
               </Link>
             </div>

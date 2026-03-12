@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { CheckCircle2, Circle, Trophy, Download, Medal, Clock, PlayCircle, FileText, HelpCircle, Award, Sparkles } from "lucide-react";
-import { jsPDF } from "jspdf";
 import { supabase } from "../lib/supabase";
 
 export function StudentProgress() {
+  const navigate = useNavigate();
   const [progress, setProgress] = useState<any[]>([]);
   const [certificates, setCertificates] = useState<any[]>([]);
   const [courses, setCourses] = useState<any[]>([]);
@@ -93,7 +93,14 @@ export function StudentProgress() {
   const handleGenerateCertificate = async (courseId: number) => {
     if (!userId) return;
     try {
-      const certificate_id = `CERT-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
+      // Check if certificate already exists
+      const existing = certificates.find(c => c.course_id === courseId);
+      if (existing) {
+        navigate(`/student/certificates/${existing.certificate_id}`);
+        return;
+      }
+
+      const certificate_id = `CERT-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 5).toUpperCase()}`;
       const { data, error } = await supabase
         .from('certificates')
         .insert({
@@ -107,6 +114,8 @@ export function StudentProgress() {
         `)
         .single();
       
+      if (error) throw error;
+
       if (data) {
         setCertificates([...certificates, {
           ...data,
@@ -115,73 +124,8 @@ export function StudentProgress() {
       }
     } catch (e) {
       console.error("Error generating certificate", e);
+      alert("Error al reclamar el certificado");
     }
-  };
-
-  const handleDownloadCertificate = (cert: any) => {
-    const doc = new jsPDF({
-      orientation: "landscape",
-      unit: "mm",
-      format: "a4"
-    });
-
-    // Background
-    doc.setFillColor(248, 250, 252); // slate-50
-    doc.rect(0, 0, 297, 210, "F");
-
-    // Border
-    doc.setDrawColor(15, 23, 42); // slate-900
-    doc.setLineWidth(2);
-    doc.rect(10, 10, 277, 190);
-    doc.setLineWidth(0.5);
-    doc.rect(12, 12, 273, 186);
-
-    // Title
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(40);
-    doc.setTextColor(15, 23, 42);
-    doc.text("CERTIFICADO DE FINALIZACIÓN", 148.5, 50, { align: "center" });
-
-    // Subtitle
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(16);
-    doc.setTextColor(100, 116, 139); // slate-500
-    doc.text("Este certificado se otorga a", 148.5, 70, { align: "center" });
-
-    // Student Name
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(32);
-    doc.setTextColor(15, 23, 42);
-    doc.text(userProfile?.name || "Estudiante", 148.5, 90, { align: "center" });
-
-    // Course text
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(16);
-    doc.setTextColor(100, 116, 139);
-    doc.text("por haber completado exitosamente el curso", 148.5, 110, { align: "center" });
-
-    // Course Title
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(24);
-    doc.setTextColor(79, 70, 229); // indigo-600 (primary)
-    doc.text(cert.course_title, 148.5, 130, { align: "center" });
-
-    // Date and ID
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(12);
-    doc.setTextColor(100, 116, 139);
-    doc.text(`Fecha de Emisión: ${new Date(cert.issued_at).toLocaleDateString()}`, 148.5, 160, { align: "center" });
-    doc.text(`ID de Certificado: ${cert.certificate_id}`, 148.5, 170, { align: "center" });
-
-    // Signatures
-    doc.setDrawColor(100, 116, 139);
-    doc.line(50, 180, 120, 180);
-    doc.text("Director Académico", 85, 188, { align: "center" });
-
-    doc.line(177, 180, 247, 180);
-    doc.text("Instructor Principal", 212, 188, { align: "center" });
-
-    doc.save(`Certificado_${cert.course_title.replace(/\s+/g, '_')}.pdf`);
   };
 
   const getLessonIcon = (type: string) => {
@@ -208,12 +152,6 @@ export function StudentProgress() {
           <h3 className="text-lg font-bold flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-500" /> Mis Certificados
           </h3>
-          <button 
-            onClick={() => handleGenerateCertificate(1)}
-            className="px-4 py-2 bg-amber-100 text-amber-700 hover:bg-amber-200 text-sm font-bold rounded-lg transition-colors flex items-center gap-2"
-          >
-            <Sparkles className="w-4 h-4" /> Generar Certificado de Prueba
-          </button>
         </div>
         
         {certificates.length === 0 ? (

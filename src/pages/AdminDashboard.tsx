@@ -282,7 +282,10 @@ export function AdminDashboard() {
                     </div>
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <button className={`text-xs font-bold hover:underline ${course.status === 'active' ? 'text-primary' : 'text-slate-500'}`}>
+                    <button 
+                      onClick={() => navigate(`/admin/courses/${course.id}`)}
+                      className={`text-xs font-bold hover:underline ${course.status === 'active' ? 'text-primary' : 'text-slate-500'}`}
+                    >
                       {course.status === 'active' ? 'Gestionar Contenidos' : 'Editar Borrador'}
                     </button>
                   </td>

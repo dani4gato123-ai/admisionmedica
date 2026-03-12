@@ -1,0 +1,65 @@
+# Platform Refinement & Advanced Student Features
+
+- [x] Bug Fixing & Stability
+    - [x] Debug Course Creation (Check RLS and required fields)
+    - [x] Fix Student Bulk Import (Improve error handling and CSV/Excel parsing)
+    - [x] Fix missing react-is dependency
+    - [x] Implement global error barrier
+- [x] Optimización de UX y Refactorización
+    - [x] Eliminar pantallas de carga intrusivas
+    - [x] Implementar actualizaciones optimistas (creación instantánea)
+- [x] Mejoras en Evaluaciones
+    - [x] Añadir importación masiva de preguntas (CSV)
+    - [x] Solucionar fallo de ReactQuill (Pantalla en Blanco)
+- [x] Student Profile Enhancements
+    - [x] Implement Profile Photo Upload
+    - [x] Integrate "IA Nano Banana" (Image Generation/Transformation)
+    - [x] Implement Password Change functionality
+    - [x] Add basic educational essentials
+- [x] Platform Audit & Branding
+    - [x] Technical assessment of "Full Functionality"
+    - [x] Final UI/UX Polish
+    - [x] Integrate Official Logo & Favicon
+    - [x] Clean up "TMS" placeholder branding
+- [x] Mejoras en Editor de Lecciones
+    - [x] Implementar cargas en segundo plano con progreso
+    - [x] Integrar Editor HTML (React Quill)
+    - [x] Crear Gestor de Evaluaciones (Múltiples preguntas)
+- [x] Experiencia del Estudiante
+    - [x] Renderizar contenido HTML en el aula virtual
+    - [x] Configuración dinámica de exámenes (tiempo, puntaje)
+- [x] Consistencia UI
+    - [x] Verificar diseño de todas las ventanas emergentes (Modales)
+- [x] Infraestructura de Video Profesional
+    - [x] Preparar esquema de base de datos (`mux_playback_id`)
+    - [x] Instalar e integrar `MuxPlayer` en el Aula Virtual
+    - [x] Actualizar Admin panel para gestionar IDs de Mux
+- [x] Conexión GitHub
+    - [x] Instalación de Git
+    - [x] Configuración de repositorio local y .gitignore
+    - [x] Sincronización con repositorio remoto
+- [x] Certificados Dinámicos
+    - [x] Instalar `html2canvas`
+    - [x] Refactorizar `CertificateViewer.tsx` para datos reales
+    - [x] Implementar generador de PDF profesional
+    - [x] Añadir botón de descarga en Dashboard de Estudiante
+- [x] Auditoría y Verificación Total (Q&A)
+    - [x] Auditoría de Flujo de Autenticación (Login, Registro, Password)
+    - [x] Auditoría de Panel de Administración (Dashboard, Cursos, Usuarios)
+    - [x] Auditoría de Panel de Estudiante (Aula, Progreso, Perfil)
+    - [x] Verificación de Enlaces e Hipervínculos
+    - [x] Creación de Informe de Auditoría de Funcionalidad
+- [x] Eliminación de Mocks y Conexión de Datos Reales
+    - [x] Conectar métricas reales en AdminAnalytics.tsx
+    - [x] Implementar inscripción real en AccessManager (Editor de Cursos)
+    - [x] Dinamizar StudentDashboard.tsx (Racha, Tiempo total, Timeline)
+    - [x] Crear tablas y conectar Q&A y Recursos en el Aula Virtual
+    - [x] Implementar persistencia en AdminSettings.tsx
+    - [x] Conectar IA Nano Banana y "Mejorar con IA" al backend final
+- [x] Barredor de Perfección y Auditoría Total
+    - [x] Realizar escáner de textos y ortografía en toda la app
+    - [x] Verificar visibilidad y posición de menús desplegables
+    - [x] Asegurar subida de archivos multimedia en lecciones
+    - [x] Validar edición completa de evaluaciones (Exámenes)
+    - [x] Reparar todos los hipervínculos rotos
+    - [x] Verificar que cada botón realice la acción esperada

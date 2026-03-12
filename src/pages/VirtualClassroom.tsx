@@ -32,6 +32,8 @@ export function VirtualClassroom() {
   const [currentLesson, setCurrentLesson] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState<any[]>([]);
+  const [courseComments, setCourseComments] = useState<any[]>([]);
+  const [lessonResources, setLessonResources] = useState<any[]>([]);
 
   useEffect(() => {
     if (courseId) {
@@ -65,36 +67,77 @@ export function VirtualClassroom() {
       
       setModules(modulesData || []);
 
-      // Set current lesson
-      if (lessonId) {
+      // Set current lesson ID
+      const targetLessonId = lessonId || (modulesData && modulesData[0]?.blocks?.[0]?.lessons?.[0]?.id);
+
+      if (targetLessonId) {
+        // Fetch current lesson
         const { data: lessonData } = await supabase
           .from('lessons')
           .select('*')
-          .eq('id', lessonId)
+          .eq('id', targetLessonId)
           .single();
         setCurrentLesson(lessonData);
-      } else if (modulesData && modulesData[0]?.lessons?.length > 0) {
-        setCurrentLesson(modulesData[0].lessons[0]);
-      }
 
-      // Fetch user progress
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: progressData } = await supabase
-          .from('progress')
-          .select('*')
-          .eq('user_id', user.id);
-        setProgress(progressData || []);
+        // Fetch user context (Progress, Comments, Resources)
+        const { data: { user } } = await supabase.auth.getUser();
         
-        if (currentLesson) {
-          const isDone = progressData?.some(p => p.lesson_id === currentLesson.id && p.status === 'completed');
+        // 1. Progress
+        if (user) {
+          const { data: progressData } = await supabase
+            .from('progress')
+            .select('*')
+            .eq('user_id', user.id);
+          setProgress(progressData || []);
+          
+          const isDone = progressData?.some(p => p.lesson_id === targetLessonId && p.status === 'completed');
           setIsCompleted(!!isDone);
         }
+
+        // 2. Comments (QA)
+        const { data: commentsData } = await supabase
+          .from('comments')
+          .select('*, profiles(name, role)')
+          .eq('lesson_id', targetLessonId)
+          .order('created_at', { ascending: true });
+        setCourseComments(commentsData || []);
+
+        // 3. Resources
+        const { data: resourcesData } = await supabase
+          .from('lesson_resources')
+          .select('*')
+          .eq('lesson_id', targetLessonId);
+        setLessonResources(resourcesData || []);
       }
     } catch (error) {
       console.error("Error fetching course data:", error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAddComment = async () => {
+    if (!comment.trim() || !currentLesson) return;
+    
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { error } = await supabase
+        .from('comments')
+        .insert({
+          lesson_id: currentLesson.id,
+          user_id: user.id,
+          content: comment,
+          is_instructor: false
+        });
+
+      if (!error) {
+        setComment("");
+        fetchCourseData(); // Refresh comments
+      }
+    } catch (err) {
+      console.error("Error adding comment:", err);
     }
   };
 
@@ -142,7 +185,7 @@ export function VirtualClassroom() {
       <div className="flex-1 flex flex-col h-full overflow-hidden relative">
         
         {/* Top Navigation Bar */}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 shrink-0 z-10">
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 shrink-0 z-30">
           <div className="flex items-center gap-4">
             <Link to="/student/courses" className="p-2 text-slate-500 hover:text-primary hover:bg-slate-100 rounded-full transition-colors">
               <ChevronLeft className="w-5 h-5" />
@@ -256,7 +299,13 @@ export function VirtualClassroom() {
                   onClick={() => setActiveTab('resources')}
                   className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'resources' ? 'border-primary text-primary' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
                 >
-                  Recursos <span className="bg-slate-100 text-slate-600 py-0.5 px-2 rounded-full text-xs">0</span>
+                  Recursos <span className="bg-slate-100 text-slate-600 py-0.5 px-2 rounded-full text-xs">{lessonResources.length}</span>
+                </button>
+                <button 
+                  onClick={() => setActiveTab('qa')}
+                  className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'qa' ? 'border-primary text-primary' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+                >
+                  Consultas (Q&A) <span className="bg-slate-100 text-slate-600 py-0.5 px-2 rounded-full text-xs">{courseComments.length}</span>
                 </button>
                 {currentLesson.type === 'quiz' && (
                   <button 
@@ -306,22 +355,33 @@ export function VirtualClassroom() {
 
               {activeTab === 'resources' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {(currentLesson.resources || []).map((res: any) => (
-                    <div key={res.id} className="bg-white border border-slate-200 p-4 rounded-xl flex items-center justify-between group hover:border-primary/30 transition-colors shadow-sm">
-                      <div className="flex items-center gap-3 overflow-hidden">
-                        <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                          <FileText className="w-5 h-5" />
+                  {lessonResources.length > 0 ? (
+                    lessonResources.map((res: any) => (
+                      <div key={res.id} className="bg-white border border-slate-200 p-4 rounded-xl flex items-center justify-between group hover:border-primary/30 transition-colors shadow-sm">
+                        <div className="flex items-center gap-3 overflow-hidden">
+                          <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                            <FileText className="w-5 h-5" />
+                          </div>
+                          <div className="truncate">
+                            <p className="font-bold text-slate-900 text-sm truncate">{res.title}</p>
+                            <p className="text-xs text-slate-500 text-uppercase">{res.type}</p>
+                          </div>
                         </div>
-                        <div className="truncate">
-                          <p className="font-bold text-slate-900 text-sm truncate">{res.name}</p>
-                          <p className="text-xs text-slate-500">{res.size}</p>
-                        </div>
+                        <a 
+                          href={res.file_url} 
+                          target="_blank" 
+                          rel="noreferrer" 
+                          className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-lg transition-colors shrink-0"
+                        >
+                          <Download className="w-5 h-5" />
+                        </a>
                       </div>
-                      <button onClick={() => alert("Función en desarrollo: Descargará el archivo del recurso.")} className="p-2 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-lg transition-colors shrink-0">
-                        <Download className="w-5 h-5" />
-                      </button>
+                    ))
+                  ) : (
+                    <div className="col-span-full py-10 text-center opacity-50">
+                      <p className="font-bold">No hay recursos adicionales para esta lección.</p>
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
 
@@ -341,6 +401,7 @@ export function VirtualClassroom() {
                       ></textarea>
                       <button 
                         disabled={!comment.trim()}
+                        onClick={handleAddComment}
                         className="absolute bottom-3 right-3 p-2 bg-primary text-white rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                       >
                         <Send className="w-4 h-4" />
@@ -350,23 +411,29 @@ export function VirtualClassroom() {
 
                   {/* Comments list */}
                   <div className="space-y-4">
-                    {(currentLesson.comments || []).map((c: any) => (
-                      <div key={c.id} className={`p-4 rounded-xl border ${c.isInstructor ? 'bg-blue-50/50 border-blue-100' : 'bg-white border-slate-200'}`}>
-                        <div className="flex items-center gap-3 mb-2">
-                          <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${c.isInstructor ? 'bg-primary text-white' : 'bg-slate-200 text-slate-600'}`}>
-                            {c.avatar}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-sm text-slate-900">{c.user}</span>
-                              {c.isInstructor && <span className="bg-primary text-white text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Profesor</span>}
+                    {courseComments.length > 0 ? (
+                      courseComments.map((c: any) => (
+                        <div key={c.id} className={`p-4 rounded-xl border ${c.is_instructor ? 'bg-blue-50/50 border-blue-100 shadow-sm' : 'bg-white border-slate-200'}`}>
+                          <div className="flex items-center gap-3 mb-2">
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${c.is_instructor ? 'bg-primary text-white' : 'bg-slate-200 text-slate-600'}`}>
+                              {c.profiles?.name?.charAt(0) || "U"}
                             </div>
-                            <span className="text-xs text-slate-500">{c.time}</span>
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-sm text-slate-900">{c.profiles?.name || "Usuario"}</span>
+                                {c.is_instructor && <span className="bg-primary text-white text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Profesor</span>}
+                              </div>
+                              <span className="text-xs text-slate-500">{new Date(c.created_at).toLocaleDateString()}</span>
+                            </div>
                           </div>
+                          <p className="text-sm text-slate-700 pl-11">{c.content}</p>
                         </div>
-                        <p className="text-sm text-slate-700 pl-11">{c.text}</p>
+                      ))
+                    ) : (
+                      <div className="text-center py-10 opacity-50">
+                        <p className="font-bold">No hay preguntas aún. ¡Sé el primero en preguntar!</p>
                       </div>
-                    ))}
+                    )}
                   </div>
                 </div>
               )}

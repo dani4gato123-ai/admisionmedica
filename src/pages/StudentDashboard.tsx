@@ -19,6 +19,15 @@ export function StudentDashboard() {
   const [enrolledCourses, setEnrolledCourses] = useState<any[]>([]);
   const [user, setUser] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
+  
+  const [stats, setStats] = useState({
+    streak: 0,
+    units: 0,
+    time: "0h",
+    precision: 0
+  });
+  const [timeline, setTimeline] = useState<any[]>([]);
+  const [globalProgress, setGlobalProgress] = useState(0);
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -38,7 +47,43 @@ export function StudentDashboard() {
           .select('*, courses(*)')
           .eq('user_id', authUser.id);
         
-        setEnrolledCourses(enrollments?.map(e => e.courses) || []);
+        const courses = enrollments?.map(e => e.courses) || [];
+        setEnrolledCourses(courses);
+
+        // Fetch progress
+        const { data: progressData } = await supabase
+          .from('progress')
+          .select('*, lessons(title)')
+          .eq('user_id', authUser.id)
+          .order('updated_at', { ascending: false });
+
+        if (progressData) {
+          const completedCount = progressData.filter(p => p.status === 'completed').length;
+          const avgScore = progressData.length > 0 ? progressData.reduce((acc, curr) => acc + (curr.score || 0), 0) / progressData.length : 0;
+          
+          // Calculate Streak (Simplified: Count consecutive days with activity)
+          const distinctDays = new Set(progressData.map(p => new Date(p.updated_at).toDateString()));
+          
+          setStats({
+            streak: distinctDays.size,
+            units: completedCount,
+            time: `${(completedCount * 0.5).toFixed(1)}h`, // Estimation based on 30min per unit
+            precision: Math.round(avgScore)
+          });
+
+          setTimeline(progressData.slice(0, 4).map(p => ({
+            title: (p.lessons as any)?.title || "Lección completada",
+            desc: p.status === 'completed' ? `Completada con ${p.score}% de acierto.` : "Intento realizado.",
+            time: new Date(p.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            isCurrent: false,
+            isFuture: false,
+            isCompleted: p.status === 'completed'
+          })));
+
+          // Global Progress Estimation
+          const totalLessonsExpected = courses.length * 50; // Arbitrary base for now
+          setGlobalProgress(Math.min(100, Math.round((completedCount / totalLessonsExpected) * 100)) || 0);
+        }
       }
       setIsLoading(false);
     };
@@ -46,12 +91,12 @@ export function StudentDashboard() {
     fetchUserData();
   }, []);
 
-  if (isLoading) return <div className="h-screen flex items-center justify-center">Cargando dashboard...</div>;
+  if (isLoading) return <div className="h-screen flex items-center justify-center">Cargando dashboard real...</div>;
 
   const mainCourse = enrolledCourses[0];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 animate-in fade-in duration-500">
       {/* Action & Progress Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Next Unit Card (Primary Focus) */}
@@ -100,15 +145,15 @@ export function StudentDashboard() {
         {/* Circular Progress Tracker */}
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-8 flex flex-col items-center justify-center text-center">
           <div className="relative w-44 h-44 mb-6">
-            <div className="w-full h-full rounded-full flex items-center justify-center" style={{ background: "conic-gradient(#0d48a0 68%, #e2e8f0 0)" }}>
+            <div className="w-full h-full rounded-full flex items-center justify-center" style={{ background: `conic-gradient(#0d48a0 ${globalProgress}%, #e2e8f0 0)` }}>
               <div className="bg-white dark:bg-slate-900 rounded-full w-[88%] h-[88%] flex flex-col items-center justify-center">
-                <span className="text-4xl font-black text-slate-900 dark:text-white">68%</span>
+                <span className="text-4xl font-black text-slate-900 dark:text-white">{globalProgress}%</span>
                 <span className="text-xs text-slate-500 font-bold tracking-widest uppercase">Global</span>
               </div>
             </div>
           </div>
-          <h4 className="text-lg font-bold mb-1">¡Buen ritmo, {user?.name?.split(' ')[0] || 'Carlos'}!</h4>
-          <p className="text-sm text-slate-500">Has completado gran parte de tus objetivos de esta semana.</p>
+          <h4 className="text-lg font-bold mb-1">¡Buen ritmo, {user?.name?.split(' ')[0] || 'Estudiante'}!</h4>
+          <p className="text-sm text-slate-500">Has completado {stats.units} micro-unidades de aprendizaje.</p>
         </div>
       </div>
 
@@ -116,109 +161,58 @@ export function StudentDashboard() {
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="px-8 py-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-bold">Tu Progreso Diario</h3>
-            <p className="text-sm text-slate-500">Seguimiento de micro-hábitos de estudio</p>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => alert("Función en desarrollo: Filtrar progreso por materia o fecha.")} className="p-2 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-              <Filter className="w-5 h-5" />
-            </button>
+            <h3 className="text-lg font-bold">Actividad Reciente</h3>
+            <p className="text-sm text-slate-500">Tus últimos pasos en la plataforma</p>
           </div>
         </div>
         <div className="p-8">
           <div className="space-y-8 relative">
-            {/* Vertical Line */}
-            <div className="absolute left-[19px] top-2 bottom-2 w-px bg-slate-200 dark:bg-slate-700"></div>
-            
-            {/* Timeline Item 1 */}
-            <div className="relative pl-12">
-              <div className="absolute left-0 top-1 w-10 h-10 rounded-full bg-green-500 border-4 border-white dark:border-slate-900 flex items-center justify-center shadow-sm">
-                <Check className="w-5 h-5 text-white" />
-              </div>
-              <div className="flex justify-between items-start">
-                <div>
-                  <h4 className="font-bold text-slate-900 dark:text-white leading-tight">Bioquímica: Metabolismo de Lípidos</h4>
-                  <p className="text-sm text-slate-500 mt-1">Sesión de 12 min completada con 95% de acierto.</p>
+            {timeline.length > 0 ? (
+              <>
+                <div className="absolute left-[19px] top-2 bottom-2 w-px bg-slate-200 dark:bg-slate-700"></div>
+                {timeline.map((item, idx) => (
+                  <div key={idx} className="relative pl-12">
+                    <div className={`absolute left-0 top-1 w-10 h-10 rounded-full border-4 border-white dark:border-slate-900 flex items-center justify-center shadow-sm ${item.isCompleted ? 'bg-green-500' : 'bg-primary'}`}>
+                      {item.isCompleted ? <Check className="w-5 h-5 text-white" /> : <Play className="w-4 h-4 text-white fill-current" />}
+                    </div>
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h4 className="font-bold text-slate-900 dark:text-white leading-tight">{item.title}</h4>
+                        <p className="text-sm text-slate-500 mt-1">{item.desc}</p>
+                      </div>
+                      <span className="text-xs font-bold text-slate-400">{item.time}</span>
+                    </div>
+                  </div>
+                ))}
+              </>
+            ) : (
+                <div className="text-center py-10 opacity-50">
+                   <Clock className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+                   <p className="font-bold">No hay actividad reciente aún.</p>
                 </div>
-                <span className="text-xs font-bold text-slate-400">08:30 AM</span>
-              </div>
-            </div>
-
-            {/* Timeline Item 2 */}
-            <div className="relative pl-12">
-              <div className="absolute left-0 top-1 w-10 h-10 rounded-full bg-green-500 border-4 border-white dark:border-slate-900 flex items-center justify-center shadow-sm">
-                <Check className="w-5 h-5 text-white" />
-              </div>
-              <div className="flex justify-between items-start">
-                <div>
-                  <h4 className="font-bold text-slate-900 dark:text-white leading-tight">Flashcards: Anatomía del Cráneo</h4>
-                  <p className="text-sm text-slate-500 mt-1">Repaso espaciado de 20 tarjetas finalizado.</p>
-                </div>
-                <span className="text-xs font-bold text-slate-400">10:15 AM</span>
-              </div>
-            </div>
-
-            {/* Timeline Item 3 (Current) */}
-            <div className="relative pl-12">
-              <div className="absolute left-0 top-1 w-10 h-10 rounded-full bg-primary border-4 border-primary/20 flex items-center justify-center shadow-lg shadow-primary/20">
-                <MoreHorizontal className="w-5 h-5 text-white" />
-              </div>
-              <div className="flex justify-between items-start">
-                <div>
-                  <h4 className="font-bold text-primary leading-tight">Fisiología: Transporte Celular</h4>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 font-medium">Próxima sesión recomendada (5 min).</p>
-                </div>
-                <span className="text-xs font-bold text-primary">AHORA</span>
-              </div>
-            </div>
-
-            {/* Timeline Item 4 (Future) */}
-            <div className="relative pl-12 opacity-50">
-              <div className="absolute left-0 top-1 w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700 border-4 border-white dark:border-slate-900 flex items-center justify-center">
-                <Lock className="w-5 h-5 text-slate-400" />
-              </div>
-              <div className="flex justify-between items-start">
-                <div>
-                  <h4 className="font-bold text-slate-900 dark:text-white leading-tight">Simulacro: Preguntas de Admisión</h4>
-                  <p className="text-sm text-slate-500 mt-1">Desbloqueado tras completar Fisiología.</p>
-                </div>
-                <span className="text-xs font-bold text-slate-400">TARDE</span>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
 
       {/* Habits Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800">
-          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Racha actual</p>
-          <div className="flex items-center gap-2">
-            <span className="text-2xl font-black">14 Días</span>
-            <Flame className="w-6 h-6 text-orange-500" />
-          </div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800">
-          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Micro-unidades</p>
-          <div className="flex items-center gap-2">
-            <span className="text-2xl font-black">128</span>
-            <Layers className="w-6 h-6 text-blue-500" />
-          </div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800">
-          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Tiempo Total</p>
-          <div className="flex items-center gap-2">
-            <span className="text-2xl font-black">42.5h</span>
-            <Clock className="w-6 h-6 text-green-500" />
-          </div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800">
-          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Precisión</p>
-          <div className="flex items-center gap-2">
-            <span className="text-2xl font-black">89%</span>
-            <Target className="w-6 h-6 text-purple-500" />
-          </div>
-        </div>
+        <StatItem label="Racha actual" value={`${stats.streak} Días`} icon={<Flame className="w-6 h-6 text-orange-500" />} />
+        <StatItem label="Micro-unidades" value={stats.units.toString()} icon={<Layers className="w-6 h-6 text-blue-500" />} />
+        <StatItem label="Tiempo Total" value={stats.time} icon={<Clock className="w-6 h-6 text-green-500" />} />
+        <StatItem label="Precisión" value={`${stats.precision}%`} icon={<Target className="w-6 h-6 text-purple-500" />} />
+      </div>
+    </div>
+  );
+}
+
+function StatItem({ label, value, icon }: { label: string, value: string, icon: any }) {
+  return (
+    <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800 transition-all hover:scale-[1.02] shadow-sm">
+      <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">{label}</p>
+      <div className="flex items-center gap-2">
+        <span className="text-2xl font-black">{value}</span>
+        {icon}
       </div>
     </div>
   );
